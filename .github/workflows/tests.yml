@@ -60,7 +60,7 @@ jobs:
   browser-tests:
     needs: offline-tests
     if: needs.offline-tests.outputs.browser_needed == 'true' && (github.event_name != 'pull_request' || !startsWith(github.head_ref, 'agents/issue-'))
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -73,7 +73,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-linux-1.56.1
+          key: playwright-ubuntu-24.04-1.56.1
       - name: Install browser system dependencies and missing binaries
         run: npx playwright install --with-deps chromium webkit
       - name: Offline mobile and complete-trail browser QA
