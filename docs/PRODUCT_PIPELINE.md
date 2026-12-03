@@ -7,7 +7,7 @@
 
 ## Active execution architecture
 
-**Acorn Trail product pipeline** is the *only scheduled controller* (every 15 minutes).
+Run **Acorn Trail product pipeline** manually from GitHub Actions. See [manual runs and schedule removal](CONTROLLER_TRIGGER.md).
 It takes one read of Project #2 and coordinates Discovery, UX → Tech Lead intake,
 implementation dispatch, and approved Done-item publishing. GitHub Projects is
 authoritative. Issues are never considered approved merely because of an old
