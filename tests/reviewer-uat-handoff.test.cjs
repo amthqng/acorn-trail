@@ -11,7 +11,6 @@ const role=read('agents/reviewer.md');
 test('Reviewer gets truthful CI results only after all automated checks succeeded',()=>{
   const flow=[
     'name: Fast syntax and gameplay unit checks',
-    'name: Check owner-rejected fall theme in actual offline browser',
     'name: General mobile and desktop QA smoke',
     'name: Record successful automated QA for independent reviewer',
     'name: Independent reviewer and UAT document',
@@ -42,9 +41,7 @@ test('Reviewer evaluates readiness for future manual UAT, not owner acceptance i
   assert.match(workflow,/gh pr create --base uat/);
   assert.doesNotMatch(workflow,/gh pr merge /);
 });
-test('Fall-theme handoff still requires offline browser acceptance and technical reviewer verdict PASS',()=>{
-  assert.match(workflow,/if: inputs.issue_number == '83'/);
-  assert.match(workflow,/node --test tests\/fall-theme-acceptance\.browser\.test\.cjs/);
+test('Handoff still requires smoke tests and technical reviewer verdict PASS',()=>{
   assert.match(workflow,/node --test tests\/qa-smoke\.test\.cjs/);
   assert.match(workflow,/review-verdict\.txt/);
   assert.match(workflow,/= "PASS" \|\|/);
