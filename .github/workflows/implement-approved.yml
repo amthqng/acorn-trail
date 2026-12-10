@@ -96,6 +96,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/attempt-budget.cjs "${{ inputs.issue_number }}" --github-output
+      - name: Snapshot trusted workspace state before the coding agent
+        id: trusted
+        run: bash scripts/workspace-integrity.sh snapshot >> "$GITHUB_OUTPUT"
       - name: Run workspace coding agent against real source files
         id: codex
         uses: openai/codex-action@v1
@@ -108,10 +111,23 @@ jobs:
           output-file: artifacts/implementation/notes.md
           model: ${{ steps.policy.outputs.model }}
           effort: ${{ steps.policy.outputs.effort }}
+      # The agent can write gitignored paths (node_modules/, inputs/, artifacts/)
+      # and possibly .git/, none of which the change gate below can see.
+      - name: Restore trusted git metadata and drop agent-writable dependencies
+        env:
+          TRUSTED_INPUTS_SHA: ${{ steps.trusted.outputs.inputs_sha }}
+          TRUSTED_GIT_CONFIG: ${{ steps.trusted.outputs.git_config }}
+          TRUSTED_GIT_EXCLUDE: ${{ steps.trusted.outputs.git_exclude }}
+        run: bash scripts/workspace-integrity.sh restore
       - name: Independently enforce authorized source changes
         env:
           ISSUE_NUMBER: ${{ inputs.issue_number }}
         run: node scripts/verify-developer-change.cjs
+      - name: Reinstall trusted test dependencies after the agent
+        run: |
+          npm install --prefix orchestration --no-audit --no-fund --package-lock=false
+          npm install --no-save --package-lock=false playwright@1.56.1
+          npx playwright install chromium
       - name: Verify budget and prevent unsupported test claims
         env:
           ISSUE_NUMBER: ${{ inputs.issue_number }}
@@ -134,10 +150,12 @@ jobs:
           ISSUE_NUMBER: ${{ inputs.issue_number }}
         run: |
           node --check sw.js
-          node --test tests/game.test.cjs
           shopt -s nullglob
           feature_tests=(tests/feature-"$ISSUE_NUMBER"-*.test.cjs)
-          if (("${#feature_tests[@]}")); then node --test "${feature_tests[@]}"; fi
+          # game.test.cjs runs the agent's index.html in node:vm, which is not a
+          # sandbox, and feature tests are agent-written. Run both in a container
+          # with a read-only workspace, no network, and no runner credentials.
+          bash scripts/run-untrusted-tests.sh tests/game.test.cjs "${feature_tests[@]}"
       - name: Check owner-rejected fall theme in actual offline browser
         if: inputs.issue_number == '83'
         run: node --test tests/fall-theme-acceptance.browser.test.cjs
@@ -195,8 +213,8 @@ jobs:
             echo "GITHUB_ACTIONS_RUN: $GITHUB_RUN_ID"
             echo 'AUTOMATED_QA_CHECKS:'
             echo '- node --check sw.js: PASSED'
-            echo '- node --test tests/game.test.cjs: PASSED'
-            echo '- issue-specific feature unit tests when present: PASSED'
+            echo '- node --test tests/game.test.cjs (isolated container): PASSED'
+            echo '- issue-specific feature unit tests when present (isolated container): PASSED'
             echo '- offline mobile and desktop Playwright smoke: PASSED'
             if [ -f artifacts/implementation/visual-verdict.txt ]; then
               echo '- independent UX visual reviewer inspected before/after screenshots at phone and desktop sizes: PASSED'
