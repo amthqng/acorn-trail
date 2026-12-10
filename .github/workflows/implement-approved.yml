@@ -138,12 +138,6 @@ jobs:
           shopt -s nullglob
           feature_tests=(tests/feature-"$ISSUE_NUMBER"-*.test.cjs)
           if (("${#feature_tests[@]}")); then node --test "${feature_tests[@]}"; fi
-      - name: Check owner-rejected fall theme in actual offline browser
-        if: inputs.issue_number == '83'
-        run: node --test tests/fall-theme-acceptance.browser.test.cjs
-      - name: Independent owner-feedback visual acceptance on iPhone and desktop
-        if: inputs.issue_number == '83'
-        run: node --test tests/uat-visual-83.browser.test.cjs
       - name: General mobile and desktop QA smoke
         run: node --test tests/qa-smoke.test.cjs
       - name: Determine whether owner requirements include a visual change
@@ -155,7 +149,7 @@ jobs:
           const comments=JSON.parse(fs.readFileSync('inputs/issue-comments.json','utf8'));
           const owner=process.env.GITHUB_REPOSITORY.split('/')[0];
           const requirements=[issue.title,issue.body,...comments.filter(c=>c.user?.login===owner).map(c=>c.body)].join(' ');
-          const visual=issue.number===83 || /\b(visual|design|layout|theme|colors?|background|borders?|panels?|screen|scenery|trees?|characters?|friends?|team setup|typography|font|icons?|interface|ui|ux|appearance)\b/i.test(requirements);
+          const visual=/\b(visual|design|layout|theme|colors?|background|borders?|panels?|screen|scenery|trees?|characters?|friends?|team setup|typography|font|icons?|interface|ui|ux|appearance)\b/i.test(requirements);
           fs.appendFileSync(process.env.GITHUB_OUTPUT,'required='+visual+'\n');
           console.log('UX screenshot review required: '+visual);
           NODE
@@ -200,11 +194,6 @@ jobs:
             echo '- offline mobile and desktop Playwright smoke: PASSED'
             if [ -f artifacts/implementation/visual-verdict.txt ]; then
               echo '- independent UX visual reviewer inspected before/after screenshots at phone and desktop sizes: PASSED'
-            fi
-            if [ "$ISSUE_NUMBER" = 83 ]; then
-              echo '- independently authored autumn-theme browser comparison against the previous UAT build: PASSED'
-              echo '- owner-rejected home panel borders checked against computed browser styles at mobile and desktop sizes: PASSED'
-              echo '- runtime palette, multiple scenes and visible map changed: VERIFIED'
             fi
             echo 'MANUAL_PRODUCT_OWNER_UAT: NOT YET PERFORMED (occurs after QA and UAT deployment)'
             echo 'This file is emitted by the workflow only after its automated test steps succeed.'

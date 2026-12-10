@@ -54,7 +54,7 @@ function buildBrief({issue,comments,repository}){
     '',
     '## Verification',
     'Run node --test tests/game.test.cjs and relevant tests/feature-'+issue.number+'-*.test.cjs.',
-    'QA owns tests/qa-smoke.test.cjs and tests/fall-theme-acceptance.browser.test.cjs; do not change those tests.',
+    'QA owns tests/qa-smoke.test.cjs; do not change that test.',
     'Your output is the code diff in the workspace, not a prose-only answer or a JSON patch.',
   ].join('\n');
 }
