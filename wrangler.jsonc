@@ -4,7 +4,7 @@
   "compatibility_date": "2026-10-18",
   "workers_dev": false,
   "assets": {
-    "directory": "./"
+    "directory": "./.cloudflare-release/public"
   },
   "previews": {}
 }

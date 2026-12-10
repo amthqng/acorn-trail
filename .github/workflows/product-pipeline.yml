@@ -342,8 +342,9 @@ jobs:
         timeout-minutes: 7
         run: |
           node --check sw.js
-          node --test tests/game.test.cjs
           npm install --no-save --package-lock=false playwright@1.56.1
+          # The candidate index.html is agent-written; node:vm is not a sandbox.
+          bash scripts/run-untrusted-tests.sh tests/game.test.cjs
           npx playwright install chromium
           # QA is a bounded smoke check. All 84 stops are tested before release.
           node --test tests/qa-smoke.test.cjs
