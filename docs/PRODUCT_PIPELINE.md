@@ -37,8 +37,11 @@ and production-environment approvals:
 
 - Developer/test/review failure comments a link to the failed Actions run and
   returns the card to Ready for Development, not a false UAT state.
-- The controller permits at most **two automatic dispatch attempts**. Exhausted
-  attempts are visible as workflow warnings and issue comments. Human technical
+- The controller permits at most **two automatic dispatch attempts** per
+  version of the owner's requirements. A failure before the coding agent starts
+  (runner, setup, dependency install) does not count, up to two such failures.
+  When attempts run out, the issue gets one comment saying so; a new owner
+  comment that changes the requirements resets the budget. Human technical
   recovery is then needed; product owners need not inspect code.
 - Production failure leaves a Done card without a publication receipt; the
   publisher retries on the next controller pass.

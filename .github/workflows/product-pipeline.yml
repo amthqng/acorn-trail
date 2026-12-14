@@ -248,6 +248,9 @@ jobs:
             revision="$(jq -r '.revision' <<< "$budget")"
             if [ "$(jq -r '.allow' <<< "$budget")" != true ]; then
               echo "::warning::Issue #$issue reached its 2-attempt budget for requirements $revision; waiting for new owner feedback"
+              if [ "$(jq -r '.exhaustedNotified' <<< "$budget")" != true ]; then
+                gh issue comment "$issue" --body "<!-- acorn-attempts-exhausted:$revision --> Implementation failed 2 times for the current requirements, so automation has stopped retrying #$issue. Check the failed Actions runs linked above. To try again, add a comment on this issue that clarifies or changes the requirements."
+              fi
               continue
             fi
             # Preserve failure state on the board; only the worker's QA gate may advance it.
@@ -522,6 +525,9 @@ jobs:
             revision="$(jq -r '.revision' <<< "$budget")"
             if [ "$(jq -r '.allow' <<< "$budget")" != true ]; then
               echo "::warning::Issue #$issue reached its 2-attempt budget for requirements $revision; awaits a new requirement revision"
+              if [ "$(jq -r '.exhaustedNotified' <<< "$budget")" != true ]; then
+                gh issue comment "$issue" --body "<!-- acorn-attempts-exhausted:$revision --> Implementation failed 2 times for the current requirements, so automation has stopped retrying #$issue. Check the failed Actions runs linked above. To try again, add a comment on this issue that clarifies or changes the requirements."
+              fi
               continue
             fi
             # Prevent duplicate starts when earlier workflow is still active.

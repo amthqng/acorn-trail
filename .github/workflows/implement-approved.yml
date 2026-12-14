@@ -247,6 +247,7 @@ jobs:
           ISSUE_NUMBER: ${{ inputs.issue_number }}
           PROJECT_OWNER: amthqng
           PROJECT_NUMBER: '2'
+          CODEX_OUTCOME: ${{ steps.codex.outcome }}
         run: |
           stage="In Development"
           if [ -f artifacts/implementation/visual-verdict.txt ] && grep -Fxq REVISE artifacts/implementation/visual-verdict.txt; then
@@ -261,6 +262,13 @@ jobs:
             stage="QA & Review"
           fi
           gh issue comment "$ISSUE_NUMBER" --body "<!-- acorn-stage-failure --> Workflow failed during $stage. See $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID. Not ready for UAT."
+          # A failure before the coding agent ran (runner, setup or dependency
+          # install) is infrastructure, not a development attempt. Refund it.
+          if [ "$CODEX_OUTCOME" != success ] && [ "$CODEX_OUTCOME" != failure ]; then
+            if revision="$(node scripts/attempt-budget.cjs "$ISSUE_NUMBER" | jq -r '.revision')" && [ -n "$revision" ]; then
+              gh issue comment "$ISSUE_NUMBER" --body "<!-- acorn-attempt-refund:$revision --> This failure happened before the coding agent started, so it does not count as an implementation attempt."
+            fi
+          fi
           PROJECT_STATUS="$stage" GH_TOKEN="$PROJECT_TOKEN" bash scripts/add-issue-to-project.sh "https://github.com/$GITHUB_REPOSITORY/issues/$ISSUE_NUMBER"
       - name: Upload UAT and reviewer output
         if: always()
