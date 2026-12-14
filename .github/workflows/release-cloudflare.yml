@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   publish:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 50
     environment: production
     steps:
@@ -28,7 +28,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-linux-1.56.1
+          key: playwright-ubuntu-24.04-1.56.1
       - name: Publish bundled accepted release
         env:
           GH_TOKEN: ${{ github.token }}
