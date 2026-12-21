@@ -2,6 +2,6 @@
   "name": "acorn-trail-controller-trigger",
   "main": "workers/board-trigger.js",
   "compatibility_date": "2026-10-21",
-  "triggers": { "crons": ["*/15 * * * *"] },
+  "triggers": { "crons": [] },
   "workers_dev": false
 }
