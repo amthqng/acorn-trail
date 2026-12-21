@@ -51,3 +51,29 @@ test('gate accepts useful new issue browser tests without expanding edit authori
  assert.deepEqual(checkChangeSet({...good,untracked:[browser]}),[]);
  assert.ok(checkChangeSet({...good,tracked:['index.html',browser],untracked:[]}).some(x=>/Forbidden change to tracked file/.test(x)));
 });
+
+test('gate catches common ways to hide a network call',()=>{
+ const hidden=['navigator.sendBeacon("/x",d)','const u="ht"+"tps:"+"//evil"','import("./a.js")','new Image().src=u',
+  'img.setAttribute("src",u)','<img src="//evil.example/a.png">','background:url(/a.png)','<iframe src="a.html">',
+  'location.href=u','eval(x)','"\\x68ttp"','const f=window["fe"+"tch"]','console.log.constructor("return process")()'];
+ for(const line of hidden)assert.ok(checkChangeSet({...good,diff:'+++ b/index.html\n+'+line}).length,'should block: '+line);
+});
+test('gate allows inline data URLs, local SVG references and typographic escapes',()=>{
+ for(const line of ['<link rel="icon" href="data:image/png;base64,AAAA">','fill:url(#map-node)','src:url(data:font/woff2;base64,AA)',
+  "q:'What helped Poppy\\u2019s seed grow?'",'if(location.protocol===\'file:\')'])
+  assert.deepEqual(checkChangeSet({...good,diff:'+++ b/index.html\n+'+line}),[],line);
+});
+test('gate rejects unexpected gitignored files but allows dependency and work folders',()=>{
+ assert.deepEqual(checkChangeSet({...good,ignored:['node_modules/','orchestration/node_modules/','inputs/','artifacts/']}),[]);
+ assert.ok(checkChangeSet({...good,ignored:['.npmrc']}).some(e=>/Forbidden ignored file/.test(e)));
+});
+test('workflows restore trusted state after the agent and isolate untrusted test code',()=>{
+ const fs=require('node:fs');
+ const wf=fs.readFileSync('.github/workflows/implement-approved.yml','utf8');
+ const order=['scripts/workspace-integrity.sh snapshot','openai/codex-action','scripts/workspace-integrity.sh restore','scripts/verify-developer-change.cjs','Reinstall trusted test dependencies','scripts/run-untrusted-tests.sh tests/game.test.cjs'].map(x=>wf.indexOf(x));
+ assert.ok(order.every(i=>i>=0)&&order.every((x,i)=>!i||x>order[i-1]),'steps must run in this order: '+order);
+ assert.doesNotMatch(wf,/^\s+node --test tests\/game\.test\.cjs/m);
+ assert.doesNotMatch(fs.readFileSync('.github/workflows/product-pipeline.yml','utf8'),/^\s+node --test tests\/game\.test\.cjs/m);
+ const runner=fs.readFileSync('scripts/run-untrusted-tests.sh','utf8');
+ for(const flag of ['--network none',':ro','--tmpfs /w/.git','--cap-drop ALL'])assert.ok(runner.includes(flag),flag);
+});

@@ -60,8 +60,11 @@ test('Routine QA is focused; full browser/offline suite runs before production p
 });
 test('Only the release workflow may deploy the production worker',()=>{
   assert.doesNotMatch(implement,/wrangler[^\n]*deploy/);
-  assert.doesNotMatch(controller,/wrangler[^\n]*deploy --config wrangler\.release/);
-  assert.match(batch,/wrangler@4 deploy --config wrangler\.release\.jsonc/);
+  assert.doesNotMatch(controller,/wrangler[^\n]*deploy --config wrangler\.jsonc/);
+  assert.doesNotMatch(controller,/wrangler[^\n]*deploy\s*$/m);
+  assert.match(batch,/wrangler@4 deploy --config wrangler\.jsonc/);
+  // Production config can only publish the copied game files, never the repository.
+  assert.match(fs.readFileSync(path.join(__dirname,'..','wrangler.jsonc'),'utf8'),/"directory": "\.\/\.cloudflare-release\/public"/);
 });
 test('obsolete setup-only workflows were removed',()=>{
   for(const name of ['openai-connection-test.yml','sync-discovery-cards.yml']){

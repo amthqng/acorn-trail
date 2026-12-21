@@ -51,9 +51,10 @@ git push origin HEAD:main
 candidate="$(git rev-parse HEAD)"
 mkdir -p .cloudflare-release/public
 for file in "${assets[@]}"; do test -s "$file"; cp "$file" .cloudflare-release/public/; done
-sed 's#"directory": "./"#"directory": "./.cloudflare-release/public"#' wrangler.jsonc > wrangler.release.jsonc
-grep -Fq '"directory": "./.cloudflare-release/public"' wrangler.release.jsonc
-npx --yes wrangler@4 deploy --config wrangler.release.jsonc
+# wrangler.jsonc only ever publishes this folder, so a manual deploy cannot
+# upload the repository's docs, scripts or agent prompts.
+grep -Fq '"directory": "./.cloudflare-release/public"' wrangler.jsonc
+npx --yes wrangler@4 deploy --config wrangler.jsonc
 tag="release-$GITHUB_RUN_NUMBER"
 git tag "$tag" "$candidate"
 git push origin "$tag"
