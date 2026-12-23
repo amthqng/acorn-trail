@@ -17,7 +17,9 @@ and production-environment approvals:
 - **Implement approved feature**: accepts only a Ready for Development issue,
   moves the card to In Development, makes bounded source changes, moves it to QA &
   Review, runs Chromium/WebKit game and offline tests, and gets an independent
-  AI technical-review verdict. The controller's QA job then merges the PR into
+  AI technical-review verdict. The controller's QA job reruns the tests, then the QA agent checks every
+  acceptance criterion against the diff and test results. A FAIL comments on
+  the issue, closes the PR and returns the card to In Development. A PASS merges the PR into
   `uat`, deploys a UAT preview and moves the issue to Ready for UAT.
   **Separate reviewer (planned, not enforced yet):** the goal is for a distinct
   GitHub identity to give an actual APPROVED review before the merge to `uat`.

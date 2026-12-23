@@ -32,6 +32,8 @@ const gate = z.object({
   acceptanceCriteria: z.array(z.string()),
   regressionChecks: z.array(z.string()),
   questions: z.array(z.string()),
+  size: z.enum(['SMALL','TOO_BIG']),
+  architectureNotes: z.array(z.string()),
 });
 async function main() {
   const number=process.env.ISSUE_NUMBER ?? '';
@@ -85,7 +87,8 @@ async function main() {
   if(!result.finalOutput)throw Error('Missing Tech Lead assessment');
   const lv=result.finalOutput;
   const v={...lv,scope:clipList(lv.scope,3,30),acceptanceCriteria:clipList(lv.acceptanceCriteria,5,30),
-    regressionChecks:clipList(lv.regressionChecks,4,30),questions:clipList(lv.questions,1,30),reason:clip(lv.reason,50)};
+    regressionChecks:clipList(lv.regressionChecks,4,30),questions:clipList(lv.questions,1,30),reason:clip(lv.reason,50),
+    architectureNotes:clipList(lv.architectureNotes,3,30)};
   const decideEscalation = async (): Promise<z.infer<typeof blockerGate>> => {
     if (v.verdict === 'READY' && !v.questions.length && !design.genuinelyBlockingQuestions.length) {
       return { ownerQuestions: [] };
@@ -122,14 +125,18 @@ async function main() {
   const focusTechnical=/keyboard|focus|outline|fallback|indicator|contrast|touch target|aria|screen.reader/i;
   const ownerQuestions=(decorativeMapRequest||cosmeticCleanup)?[]:unresolvedOwnerQuestions.filter(q=>!focusTechnical.test(q));
   const requiresInventory=/\b(visual|design|style|layout|color|background|border|box|panel|text)\b/i.test(request);
-  const finalVerdict=ownerQuestions.length===0&&(!requiresInventory||design.inventory.length>0)?'READY':'NEEDS_CLARIFICATION';
+  const tooBig=v.size==='TOO_BIG';
+  const finalVerdict=!tooBig&&ownerQuestions.length===0&&(!requiresInventory||design.inventory.length>0)?'READY':'NEEDS_CLARIFICATION';
+  const summary=finalVerdict==='READY'?'Ready for implementation.'
+    :tooBig?'Too big for one small change. Please split this issue into separate issues, for example:\n'+v.scope.map(x=>'- '+x).join('\n')
+    :ownerQuestions.length?'Owner decision needed.':'Technical intake needs more detail.';
   const checklist=design.inventory.map((item,i)=>'- [ ] '+(i+1)+'. '+item.screen+' / '+item.element+' ('+item.locator+'): '+item.change+'; QA: '+item.verify).join('\n');
   const body=`<!-- acorn-tech-lead-gate -->
 <!-- acorn-acceptance-inventory-v1 -->
 <!-- acorn-intake-policy-v5 -->
 ## Tech Lead intake: ${finalVerdict}
 
-${issue.title}. ${finalVerdict==='READY'?'Ready for implementation.':ownerQuestions.length?'Owner decision needed.':'Technical intake needs more detail.'}
+${issue.title}. ${summary}
 ${ownerQuestions.map(x=>'- '+x).join('\n')}
 
 <details>
@@ -149,6 +156,9 @@ ${v.acceptanceCriteria.map(x=>'- [ ] '+x).join('\n')}
 
 ### Regression checks
 ${v.regressionChecks.map(x=>'- '+x).join('\n')}
+
+### Architecture notes (Developer)
+${v.architectureNotes.map(x=>'- '+x).join('\n')||'- None'}
 
 </details>
 `;

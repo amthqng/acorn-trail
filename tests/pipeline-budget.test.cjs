@@ -30,3 +30,13 @@ test('markers from other users are ignored',()=>{
 test('exhaustion is reported once per requirements revision',()=>{
   assert.equal(policy(issue,[mark('acorn-attempts-exhausted')],'amthqng').exhaustedNotified,true);
 });
+
+const fs=require('node:fs');
+test('QA agent gates the merge to uat and returns failures to development',()=>{
+  const wf=fs.readFileSync(require('node:path').join(__dirname,'..','.github/workflows/product-pipeline.yml'),'utf8');
+  const qa=wf.indexOf('orchestration/qa-review.ts'),merge=wf.indexOf('gh pr merge "$PR_NUMBER"');
+  assert.ok(qa>0&&merge>qa,'QA agent must run before the merge');
+  assert.match(wf,/Verify reviewed candidate and merge to UAT\n\s+if: .*steps\.qa\.outputs\.verdict == 'PASS'/);
+  assert.match(wf,/PROJECT_STATUS="In Development"[^\n]*add-issue-to-project/);
+  assert.match(wf,/<!-- acorn-review-rejected -->/);
+});

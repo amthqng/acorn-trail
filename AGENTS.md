@@ -25,10 +25,10 @@
 ## Roles
 Each pipeline agent gets `agents/_shared.md` plus its own role file, loaded by `orchestration/roles.ts`:
 - `discovery.md`: owner-facing summary of a new issue
-- `ux-designer.md`, `tech-lead.md`, `escalation.md`: intake
+- `ux-designer.md`, `tech-lead.md` (also covers architecture and size), `escalation.md`: intake
 - `developer.md`: the coding agent (its brief is built by `scripts/build-developer-brief.cjs`)
 - `code-reviewer.md`, `visual-reviewer.md`: checks after development
+- `qa.md`: checks the finished change against the acceptance criteria before the merge to `uat`
 - `user-research.md`, `education.md`: manual opportunity discovery
-- `architect.md`, `qa.md`: defined but not yet run by any workflow
 
 Each role file lists the role's job, what it decides, what is not its job, and an output word limit. Keep them short and keep one job per role.
