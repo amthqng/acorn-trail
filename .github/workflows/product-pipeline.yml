@@ -248,6 +248,9 @@ jobs:
             revision="$(jq -r '.revision' <<< "$budget")"
             if [ "$(jq -r '.allow' <<< "$budget")" != true ]; then
               echo "::warning::Issue #$issue reached its 2-attempt budget for requirements $revision; waiting for new owner feedback"
+              if [ "$(jq -r '.exhaustedNotified' <<< "$budget")" != true ]; then
+                gh issue comment "$issue" --body "<!-- acorn-attempts-exhausted:$revision --> Implementation failed 2 times for the current requirements, so automation has stopped retrying #$issue. Check the failed Actions runs linked above. To try again, add a comment on this issue that clarifies or changes the requirements."
+              fi
               continue
             fi
             # Preserve failure state on the board; only the worker's QA gate may advance it.
@@ -347,18 +350,67 @@ jobs:
           npx playwright install chromium
           # QA is a bounded smoke check. All 84 stops are tested before release.
           node --test tests/qa-smoke.test.cjs
-      - name: Enforce issue-specific owner visual acceptance before UAT
-        if: steps.gate.outputs.found == 'true' && matrix.issue == 83
-        timeout-minutes: 5
+      - uses: actions/setup-node@v4
+        if: steps.gate.outputs.found == 'true' && steps.gate.outputs.pr_state == 'OPEN'
+        with:
+          node-version: '22'
+      - name: Prepare QA agent inputs
+        if: steps.gate.outputs.found == 'true' && steps.gate.outputs.pr_state == 'OPEN'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE_NUMBER: ${{ matrix.issue }}
         run: |
           set -euo pipefail
-          # Generic smoke tests cannot prove that the rejected border/background
-          # is gone. Run the independently maintained acceptance test on the
-          # exact PR head (or merged UAT candidate), not the developer's report.
-          test -s tests/uat-visual-83.browser.test.cjs
-          node --test tests/uat-visual-83.browser.test.cjs
-      - name: Verify reviewed candidate and merge to UAT
+          mkdir -p inputs artifacts/qa
+          gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE_NUMBER" > inputs/dev-issue.json
+          gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$ISSUE_NUMBER/comments?per_page=100" | jq -s 'add // []' > inputs/issue-comments.json
+          git fetch --no-tags origin +refs/heads/uat:refs/remotes/origin/uat
+          git diff --unified=3 origin/uat...HEAD -- index.html tests/ > artifacts/qa/diff.txt
+          # Written only because the test step above succeeded.
+          {
+            echo 'AUTOMATED_QA_RESULT: PASS'
+            echo '- node --check sw.js: PASSED'
+            echo '- node --test tests/game.test.cjs: PASSED'
+            echo '- node --test tests/qa-smoke.test.cjs (offline mobile and desktop smoke): PASSED'
+          } > artifacts/qa/test-evidence.txt
+          npm install --prefix orchestration --no-audit --no-fund --package-lock=false
+      - name: QA agent checks acceptance criteria before UAT
+        id: qa
         if: steps.gate.outputs.found == 'true' && steps.gate.outputs.pr_state == 'OPEN'
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          ISSUE_NUMBER: ${{ matrix.issue }}
+        run: |
+          set -euo pipefail
+          npx --prefix orchestration tsx orchestration/qa-review.ts
+          echo "verdict=$(tr -d '[:space:]' < artifacts/qa/verdict.txt)" >> "$GITHUB_OUTPUT"
+      - name: Return failed QA to development
+        if: steps.qa.outputs.verdict == 'FAIL'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PROJECT_TOKEN: ${{ secrets.PROJECTS_TOKEN }}
+          ISSUE_NUMBER: ${{ matrix.issue }}
+          PR_NUMBER: ${{ steps.gate.outputs.pr }}
+          HEAD_BRANCH: ${{ steps.gate.outputs.head }}
+        run: |
+          set -euo pipefail
+          # The acorn-review-rejected marker feeds this report into the next developer brief.
+          { echo '<!-- acorn-review-rejected -->'; cat artifacts/qa/report.md; echo; echo 'Not merged to UAT. Returned to In Development for a correction.'; } > artifacts/qa/comment.md
+          gh issue comment "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" --body-file artifacts/qa/comment.md
+          gh pr close "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --comment "Closed by QA check; see issue #$ISSUE_NUMBER."
+          # Remove the rejected branch so the next attempt starts clean.
+          gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$HEAD_BRANCH" || echo "::warning::Could not delete $HEAD_BRANCH"
+          PROJECT_STATUS="In Development" GH_TOKEN="$PROJECT_TOKEN" PROJECT_OWNER=amthqng PROJECT_NUMBER=2 bash scripts/add-issue-to-project.sh "https://github.com/$GITHUB_REPOSITORY/issues/$ISSUE_NUMBER"
+          echo "::error::QA check failed for issue #$ISSUE_NUMBER; returned to In Development"
+          exit 1
+      - name: Post passing QA report
+        if: steps.qa.outputs.verdict == 'PASS'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE_NUMBER: ${{ matrix.issue }}
+        run: gh issue comment "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" --body-file artifacts/qa/report.md
+      - name: Verify reviewed candidate and merge to UAT
+        if: steps.gate.outputs.found == 'true' && steps.gate.outputs.pr_state == 'OPEN' && steps.qa.outputs.verdict == 'PASS'
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ steps.gate.outputs.pr }}
@@ -532,6 +584,9 @@ jobs:
             revision="$(jq -r '.revision' <<< "$budget")"
             if [ "$(jq -r '.allow' <<< "$budget")" != true ]; then
               echo "::warning::Issue #$issue reached its 2-attempt budget for requirements $revision; awaits a new requirement revision"
+              if [ "$(jq -r '.exhaustedNotified' <<< "$budget")" != true ]; then
+                gh issue comment "$issue" --body "<!-- acorn-attempts-exhausted:$revision --> Implementation failed 2 times for the current requirements, so automation has stopped retrying #$issue. Check the failed Actions runs linked above. To try again, add a comment on this issue that clarifies or changes the requirements."
+              fi
               continue
             fi
             # Prevent duplicate starts when earlier workflow is still active.

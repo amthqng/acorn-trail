@@ -138,12 +138,6 @@ jobs:
           shopt -s nullglob
           feature_tests=(tests/feature-"$ISSUE_NUMBER"-*.test.cjs)
           if (("${#feature_tests[@]}")); then node --test "${feature_tests[@]}"; fi
-      - name: Check owner-rejected fall theme in actual offline browser
-        if: inputs.issue_number == '83'
-        run: node --test tests/fall-theme-acceptance.browser.test.cjs
-      - name: Independent owner-feedback visual acceptance on iPhone and desktop
-        if: inputs.issue_number == '83'
-        run: node --test tests/uat-visual-83.browser.test.cjs
       - name: General mobile and desktop QA smoke
         run: node --test tests/qa-smoke.test.cjs
       - name: Determine whether owner requirements include a visual change
@@ -155,7 +149,7 @@ jobs:
           const comments=JSON.parse(fs.readFileSync('inputs/issue-comments.json','utf8'));
           const owner=process.env.GITHUB_REPOSITORY.split('/')[0];
           const requirements=[issue.title,issue.body,...comments.filter(c=>c.user?.login===owner).map(c=>c.body)].join(' ');
-          const visual=issue.number===83 || /\b(visual|design|layout|theme|colors?|background|borders?|panels?|screen|scenery|trees?|characters?|friends?|team setup|typography|font|icons?|interface|ui|ux|appearance)\b/i.test(requirements);
+          const visual=/\b(visual|design|layout|theme|colors?|background|borders?|panels?|screen|scenery|trees?|characters?|friends?|team setup|typography|font|icons?|interface|ui|ux|appearance)\b/i.test(requirements);
           fs.appendFileSync(process.env.GITHUB_OUTPUT,'required='+visual+'\n');
           console.log('UX screenshot review required: '+visual);
           NODE
@@ -200,11 +194,6 @@ jobs:
             echo '- offline mobile and desktop Playwright smoke: PASSED'
             if [ -f artifacts/implementation/visual-verdict.txt ]; then
               echo '- independent UX visual reviewer inspected before/after screenshots at phone and desktop sizes: PASSED'
-            fi
-            if [ "$ISSUE_NUMBER" = 83 ]; then
-              echo '- independently authored autumn-theme browser comparison against the previous UAT build: PASSED'
-              echo '- owner-rejected home panel borders checked against computed browser styles at mobile and desktop sizes: PASSED'
-              echo '- runtime palette, multiple scenes and visible map changed: VERIFIED'
             fi
             echo 'MANUAL_PRODUCT_OWNER_UAT: NOT YET PERFORMED (occurs after QA and UAT deployment)'
             echo 'This file is emitted by the workflow only after its automated test steps succeed.'
@@ -258,6 +247,7 @@ jobs:
           ISSUE_NUMBER: ${{ inputs.issue_number }}
           PROJECT_OWNER: amthqng
           PROJECT_NUMBER: '2'
+          CODEX_OUTCOME: ${{ steps.codex.outcome }}
         run: |
           stage="In Development"
           if [ -f artifacts/implementation/visual-verdict.txt ] && grep -Fxq REVISE artifacts/implementation/visual-verdict.txt; then
@@ -272,6 +262,13 @@ jobs:
             stage="QA & Review"
           fi
           gh issue comment "$ISSUE_NUMBER" --body "<!-- acorn-stage-failure --> Workflow failed during $stage. See $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID. Not ready for UAT."
+          # A failure before the coding agent ran (runner, setup or dependency
+          # install) is infrastructure, not a development attempt. Refund it.
+          if [ "$CODEX_OUTCOME" != success ] && [ "$CODEX_OUTCOME" != failure ]; then
+            if revision="$(node scripts/attempt-budget.cjs "$ISSUE_NUMBER" | jq -r '.revision')" && [ -n "$revision" ]; then
+              gh issue comment "$ISSUE_NUMBER" --body "<!-- acorn-attempt-refund:$revision --> This failure happened before the coding agent started, so it does not count as an implementation attempt."
+            fi
+          fi
           PROJECT_STATUS="$stage" GH_TOKEN="$PROJECT_TOKEN" bash scripts/add-issue-to-project.sh "https://github.com/$GITHUB_REPOSITORY/issues/$ISSUE_NUMBER"
       - name: Upload UAT and reviewer output
         if: always()

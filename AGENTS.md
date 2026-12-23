@@ -23,5 +23,12 @@
 - If access is missing, report the limitation rather than inventing observations.
 
 ## Roles
-See `agents/architect.md`, `agents/reviewer.md`, and `agents/qa.md`.
-These files are role instructions, not running agents. An execution host and tool permissions are required to use them.
+Each pipeline agent gets `agents/_shared.md` plus its own role file, loaded by `orchestration/roles.ts`:
+- `discovery.md`: owner-facing summary of a new issue
+- `ux-designer.md`, `tech-lead.md` (also covers architecture and size), `escalation.md`: intake
+- `developer.md`: the coding agent (its brief is built by `scripts/build-developer-brief.cjs`)
+- `code-reviewer.md`, `visual-reviewer.md`: checks after development
+- `qa.md`: checks the finished change against the acceptance criteria before the merge to `uat`
+- `user-research.md`, `education.md`: manual opportunity discovery
+
+Each role file lists the role's job, what it decides, what is not its job, and an output word limit. Keep them short and keep one job per role.

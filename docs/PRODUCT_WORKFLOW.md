@@ -32,4 +32,4 @@
 - UAT decision and release link
 
 ## Where automation lives
-GitHub Actions launches jobs; TypeScript in `orchestration/` controls agent order and passes data between agents. Existing architecture, child-review and developer-handoff workflows are pilots, **not** an autonomous issue-to-release pipeline. Board transitions and future auto PR implementation must be added and verified separately.
+GitHub Actions launches jobs; TypeScript in `orchestration/` controls agent order and passes data between agents. The earlier architecture, child-review and developer-handoff pilots have been removed. Board transitions and future auto PR implementation must be added and verified separately.

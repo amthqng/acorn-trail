@@ -9,7 +9,6 @@ const reviewer=read('orchestration/review-implementation.ts');
 const controller=read('.github/workflows/product-pipeline.yml');
 const brief=read('scripts/build-developer-brief.cjs');
 const validator=read('scripts/verify-developer-change.cjs');
-const acceptance=read('tests/fall-theme-acceptance.browser.test.cjs');
 
 test('development uses a sandboxed repo-aware coding agent, not brittle JSON patches',()=>{
   assert.match(worker,/openai\/codex-action@v1/);
@@ -48,17 +47,6 @@ test('independent QA reviews the entire real diff, not first substring',()=>{
   assert.match(reviewer,/model:process\.env\.ACORN_AGENT_MODEL\|\|'gpt-4\.1'/);
   assert.match(worker,/node --test tests\/game\.test\.cjs/);
   assert.match(worker,/node --test tests\/qa-smoke\.test\.cjs/);
-});
-
-test('fall theme requires palette, scene and map differences in visible offline DOM',()=>{
-  assert.match(worker,/node --test tests\/fall-theme-acceptance\.browser\.test\.cjs/);
-  assert.match(acceptance,/inputs\/original-index\.html/);
-  assert.match(acceptance,/changedTokens\.length>=2/);
-  assert.match(acceptance,/changedScenes\.length>=2/);
-  assert.match(acceptance,/mapChanged/);
-  assert.match(acceptance,/offline:true/);
-  assert.match(acceptance,/pageerror/);
-  assert.match(worker,/node --test tests\/uat-visual-83\.browser\.test\.cjs/);
 });
 
 test('deterministic gate blocks unrelated or network-dependent changes',()=>{

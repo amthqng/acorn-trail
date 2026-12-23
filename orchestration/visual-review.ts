@@ -3,18 +3,18 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { resolve, join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
+import { role, clip, clipList } from './roles.js';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const Verdict=z.object({verdict:z.enum(['PASS','REVISE']),reason:z.string(),issues:z.array(z.string())});
 async function main(){
  const n=process.env.ISSUE_NUMBER;
  if(!n||!/^\d+$/.test(n))throw Error('Missing issue number');
  const files=join(root,'artifacts/implementation/visual-qa');
- const [raw,commentsRaw,manifestRaw,rules,uxRole]=await Promise.all([
+ const [raw,commentsRaw,manifestRaw,roleText]=await Promise.all([
   readFile(join(root,'inputs/dev-issue.json'),'utf8'),
   readFile(join(root,'inputs/issue-comments.json'),'utf8'),
   readFile(join(files,'manifest.json'),'utf8'),
-  readFile(join(root,'AGENTS.md'),'utf8'),
-  readFile(join(root,'agents/ux-designer.md'),'utf8')
+  role('visual-reviewer')
  ]);
  const issue=JSON.parse(raw) as {number:number;title:string;body:string};
  if(issue.number!==Number(n))throw Error('Wrong issue');
@@ -32,10 +32,11 @@ async function main(){
   content.push({type:'input_image',image:'data:image/png;base64,'+png.toString('base64'),detail:'high'});
  }
  const agent=new Agent({name:'Acorn Trail Independent UX Visual Reviewer',model:process.env.ACORN_AGENT_MODEL||'gpt-4.1',
-  outputType:Verdict,instructions:rules+'\n'+uxRole+'\nYou are the AFTER-implementation UX acceptance reviewer. Independently inspect the supplied real browser screenshots. A passing browser/unit test is not visual proof. Reject subjective regressions to a simple explicit visual owner request. Do not override owner feedback or release software. Use concrete visual evidence in your explanation.',modelSettings:{maxTokens:2200}});
+  outputType:Verdict,instructions:roleText+'\nTreat the latest owner feedback as binding acceptance criteria.',modelSettings:{maxTokens:600}});
  const result=await run(agent,[{role:'user',content}] as any,{maxTurns:1});
- const verdict=result.finalOutput;
- if(!verdict)throw Error('Visual reviewer returned no result');
+ const out=result.finalOutput;
+ if(!out)throw Error('Visual reviewer returned no result');
+ const verdict={...out,reason:clip(out.reason,50),issues:clipList(out.issues,4,25)};
  await writeFile(join(root,'artifacts/implementation/visual-verdict.txt'),verdict.verdict+'\n');
  await writeFile(join(root,'artifacts/implementation/visual-review.md'),'# Independent UX visual review\n\nVerdict: '+verdict.verdict+'\n\n'+verdict.reason+'\n\n'+verdict.issues.map(x=>'- '+x).join('\n')+'\n');
  console.log('Independent visual verdict: '+verdict.verdict);
