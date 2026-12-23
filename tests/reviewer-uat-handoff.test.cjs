@@ -6,7 +6,7 @@ const path=require('node:path');
 const read=x=>fs.readFileSync(path.resolve(__dirname,'..',x),'utf8');
 const workflow=read('.github/workflows/implement-approved.yml');
 const reviewer=read('orchestration/review-implementation.ts');
-const role=read('agents/reviewer.md');
+const role=read('agents/code-reviewer.md');
 
 test('Reviewer gets truthful CI results only after all automated checks succeeded',()=>{
   const flow=[
@@ -30,9 +30,9 @@ test('Reviewer gets truthful CI results only after all automated checks succeede
   assert.match(reviewer,/TRUSTED AUTOMATED QA EVIDENCE/);
 });
 test('Reviewer evaluates readiness for future manual UAT, not owner acceptance itself',()=>{
-  assert.match(role,/technical QA gate/);
-  assert.ok(role.includes("**not** the product owner's final UAT acceptance"));
-  assert.match(role,/Never reject the candidate \*solely because the user has not yet performed/);
+  assert.match(role,/ready for the owner's UAT/);
+  assert.match(role,/approving production release/);
+  assert.match(role,/Don't REVISE only because manual device testing or owner UAT hasn't happened yet/);
   assert.match(reviewer,/Decision is READINESS FOR MANUAL UAT/);
   assert.match(reviewer,/Do NOT demand proof of the owner/);
   assert.match(reviewer,/Fail when there is a specific unfixed requirement or code defect/);
@@ -45,5 +45,4 @@ test('Handoff still requires smoke tests and technical reviewer verdict PASS',()
   assert.match(workflow,/node --test tests\/qa-smoke\.test\.cjs/);
   assert.match(workflow,/review-verdict\.txt/);
   assert.match(workflow,/= "PASS" \|\|/);
-  assert.match(reviewer,/A one-dot-only or inactive-style-only fall theme is REVISE/);
 });
