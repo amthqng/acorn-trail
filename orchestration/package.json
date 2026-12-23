@@ -3,7 +3,6 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "analyze": "tsx run.ts",
     "check": "tsc --noEmit"
   },
   "dependencies": {
