@@ -703,3 +703,62 @@ test('new animal friends support saved teams and all expressions',()=>{
   for(const mood of ['ready','happy','thoughtful','encouraging'])assert.match(c.eval(`camperGlyph(${JSON.stringify(animal)},${JSON.stringify(mood)})`),new RegExp('data-expression="'+mood+'"'));
  }
 });
+test('player 1 keeps the original save keys, so existing saves load unchanged',()=>{
+ const b=boot({'acorn-trail-settings':{math:'g3',reading:'g1'}});
+ assert.equal(b.eval('PLAYERS.active'),'p1');
+ assert.equal(b.eval('SETTINGS.math'),'g3');
+ assert.equal(b.eval("playerKey('acorn-trail-progress')"),'acorn-trail-progress');
+});
+test('each player has a separate trail, settings and stickers',()=>{
+ const b=boot({'acorn-trail-settings':{math:'g3',reading:'g3'}});
+ const r=JSON.parse(b.eval("JSON.stringify(addPlayer('  Mia  '))"));
+ assert.equal(r.ok,true);
+ assert.equal(b.eval('PLAYERS.list[1].name'),'Mia');
+ b.eval(`acorns=5;themeIndex=1;stopIndex=2;streak=0;current=null;saveProgress()`);
+ const saved=Object.fromEntries([...b.data].map(([k,v])=>[k,JSON.parse(v)]));
+ // switch to Mia: a fresh boot with Mia active sees none of player 1's data
+ saved['acorn-trail-players'].active=r.id;
+ const c=boot(saved);
+ assert.equal(c.eval('activePlayer().name'),'Mia');
+ assert.equal(c.eval('loadProgress()'),null);
+ assert.equal(c.eval('SETTINGS.math'),'g2','new player starts with default grades');
+ c.eval(`SETTINGS.math='g1';saveSettings();acorns=1;themeIndex=0;stopIndex=1;streak=0;current=null;saveProgress()`);
+ assert.ok(c.data.has(`acorn-trail@${r.id}-settings`));
+ assert.ok(c.data.has(`acorn-trail@${r.id}-progress`));
+ // back to player 1: original data intact
+ const back=Object.fromEntries([...c.data].map(([k,v])=>[k,JSON.parse(v)]));
+ back['acorn-trail-players'].active='p1';
+ const d=boot(back);
+ assert.equal(d.eval('SETTINGS.math'),'g3');
+ assert.equal(d.eval('loadProgress().themeIndex'),1);
+ assert.equal(d.eval('loadProgress().acorns'),5);
+});
+test('player names are cleaned, unique and limited to six players',()=>{
+ const b=boot();
+ assert.equal(JSON.parse(b.eval("JSON.stringify(addPlayer(''))")).ok,false);
+ assert.equal(JSON.parse(b.eval("JSON.stringify(addPlayer('Ana'))")).ok,true);
+ assert.equal(JSON.parse(b.eval("JSON.stringify(addPlayer('ana'))")).ok,false,'duplicate names are refused');
+ assert.equal(b.eval("PLAYERS.list[1].name"),'Ana');
+ for(const n of ['B','C','D','E'])b.eval(`addPlayer('${n}')`);
+ assert.equal(b.eval('PLAYERS.list.length'),6);
+ assert.equal(JSON.parse(b.eval("JSON.stringify(addPlayer('F'))")).ok,false);
+ assert.equal(b.eval("cleanPlayerName('A very long player name here')").length,14);
+});
+test('removing a player deletes only that player\'s data',()=>{
+ const b=boot({'acorn-trail-progress':{v:3}});
+ const id=JSON.parse(b.eval("JSON.stringify(addPlayer('Leo'))")).id;
+ b.data.set(`acorn-trail@${id}-progress`,'{}');b.data.set(`acorn-trail@${id}-stickers`,'{}');
+ assert.equal(b.eval(`removePlayer('${id}')`),true);
+ assert.equal(b.data.has(`acorn-trail@${id}-progress`),false);
+ assert.equal(b.data.has(`acorn-trail@${id}-stickers`),false);
+ assert.equal(b.data.has('acorn-trail-progress'),true,'player 1 data survives');
+ assert.equal(b.eval("removePlayer('p1')"),false,'player 1 cannot be removed');
+ assert.equal(b.eval('PLAYERS.list.length'),1);
+});
+test('a damaged player list falls back to player 1',()=>{
+ for(const bad of [{v:1,active:'zz',list:'x'},{v:2},{v:1,active:'p9',list:[{id:'<b>',name:'x'},{id:'p9',name:'  '}]}]){
+  const b=boot({'acorn-trail-players':bad});
+  assert.equal(b.eval('PLAYERS.active'),'p1');
+  assert.equal(b.eval('PLAYERS.list.length'),1);
+ }
+});

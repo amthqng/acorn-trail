@@ -134,3 +134,16 @@ Validation: **71 Node regressions and 11 browser checks passed**, including **50
 Gameplay remains one approximately **419 KB HTML file**, with no service-worker or runtime dependency change. Cooperative character puzzles, campsite choices and more region-specific story content remain future work.
 
 Tap activity checks: https://github.com/amthqng/acorn-trail/actions/runs/38117161693
+
+## Player profiles, 28 December 2026
+
+Branch: `feature/player-profiles`. Lets several children share one device, each with their own trail, stickers, team, grades, adaptive state and learning summary.
+
+- Player 1 keeps the original storage keys, so existing saves load unchanged with no migration. Other players use the same keys under an `acorn-trail@<id>-` prefix, applied inside `store`.
+- Grown-up Settings has a Players section: rename inline, add (up to 6), switch, remove (not Player 1). Removing deletes only that player's keys.
+- With two or more players, the start screen shows "Who's playing?" chips that children can tap without the parent gate. Switching reloads the page so every module boots cleanly from that player's save. With one player the start screen is unchanged.
+- Damaged player lists fall back to Player 1.
+
+Validation: 84 Node tests (5 new for players). Chromium touch journeys at 390×844 and 320×568 pass unchanged. A separate Chromium check covers adding, renaming, switching, per-player isolation, the "Welcome back, <name>" card, and no horizontal overflow at 390 and 320 wide. WebKit was not available in the authoring sandbox; CI runs it.
+
+Rollback: revert the branch's single commit; saved data for Player 1 is untouched, and other players' prefixed keys are simply ignored.
