@@ -735,6 +735,25 @@ button, [role="button"]{touch-action:manipulation}
 .settings-footer .btn{width:100%;justify-content:center}
 @media(max-width:480px){#settings-modal{padding:10px}.settings-card{padding:12px}.settings-section{margin-bottom:14px}}
 
+
+/* players: one save per child */
+.player-switch{z-index:6;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px;margin:12px 0 2px;max-width:360px;flex-shrink:0}
+.player-switch[hidden]{display:none}
+.player-switch .ps-label{width:100%;text-align:center;font-family:'Baloo 2';font-weight:700;font-size:14px;color:var(--rust-dark)}
+.player-chip{display:inline-flex;align-items:center;gap:7px;min-height:44px;padding:6px 16px 6px 8px;border-radius:22px;border:2px solid #d9bf92;background:#fff9eb;color:var(--rust-dark);font:700 15px 'Baloo 2',system-ui;cursor:pointer;max-width:100%;overflow-wrap:anywhere}
+.player-chip .pdot{width:26px;height:26px;border-radius:50%;flex:none;display:inline-flex;align-items:center;justify-content:center;color:#fff;font-size:14px}
+.player-chip[aria-pressed="true"]{border-color:var(--rust);background:#ffe9c2;box-shadow:0 3px 0 #c9a26f}
+.player-chip:focus-visible{outline:3px solid var(--rust);outline-offset:2px}
+.player-row{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid #eedcb9}
+.player-row:last-child{border-bottom:0}
+.player-row .pdot{width:28px;height:28px;border-radius:50%;flex:none;display:inline-flex;align-items:center;justify-content:center;color:#fff;font:700 14px 'Baloo 2',system-ui}
+.player-row input,.player-add input{flex:1;min-width:0;font-size:16px;min-height:44px;padding:6px 10px;border:1px solid #d9bf92;border-radius:10px;background:#fff;color:var(--rust-dark)}
+.player-row .now{font-size:12px;font-weight:700;color:var(--sage-dark);white-space:nowrap}
+.player-row button,.player-add button{min-height:44px;flex:none}
+.player-row .player-remove{min-width:44px;border:0;background:none;color:var(--rust);font-size:22px;cursor:pointer;border-radius:10px}
+.player-add{display:flex;gap:8px;margin-top:10px}
+.player-add[hidden]{display:none}
+#players-msg:empty{display:none}
 </style>
 </head>
 <body>
@@ -747,6 +766,7 @@ button, [role="button"]{touch-action:manipulation}
     <div class="start-tools left"><button class="icon-btn" id="basket-btn" data-icon="basket" onclick="openBasket()" aria-label="Sticker basket"></button><button class="icon-btn" data-icon="gear" onclick="openSettings()" aria-label="Grown-up settings"></button></div>
     <div class="title-lockup"><div class="title-icon">🌰</div><h1>Acorn Trail</h1><p>a cozy journey with new friends</p></div>
     <div class="offline-strip"><span id="offline-status" role="status" aria-live="polite">Checking offline access…</span><button class="offline-link" id="install-game" onclick="installGame()">Offline help</button><button class="offline-link" id="offline-update" hidden onclick="applyOfflineUpdate()">Update game</button></div>
+    <div class="player-switch" id="player-switch" role="group" aria-label="Who's playing?" hidden></div>
     <div class="party" id="start-party"></div>
     <div class="start-wrap" id="start-actions"></div>
   <div class="foot-note">Tap “Light the lantern”, then tap an answer — Your helper always has a hint 💡</div>
@@ -909,6 +929,18 @@ button, [role="button"]{touch-action:manipulation}
         <button id="settings-tab-progress" type="button" role="tab" aria-selected="false" aria-controls="settings-panel-progress" tabindex="-1" onclick="showSettingsTab('progress')">Progress</button>
       </div>
       <div class="settings-panel" id="settings-panel-settings" role="tabpanel" aria-labelledby="settings-tab-settings" tabindex="0">
+      <section class="settings-section" aria-labelledby="players-settings-title">
+        <h4 id="players-settings-title">Players</h4>
+        <div class="settings-card">
+          <div id="players-list"></div>
+          <form class="player-add" id="player-add" onsubmit="event.preventDefault();addPlayerFromInput()">
+            <input id="player-name-input" maxlength="14" autocomplete="off" placeholder="New player's name" aria-label="New player's name">
+            <button class="btn small" type="submit">Add</button>
+          </form>
+          <p class="set-note" id="players-msg" role="status" aria-live="polite"></p>
+          <p class="set-note">Each player keeps their own trail, stickers, team, grades and practice record on this device. The settings below are for the player shown as playing.</p>
+        </div>
+      </section>
       <section class="settings-section" aria-labelledby="learning-settings-title">
         <h4 id="learning-settings-title">Learning</h4>
         <div class="settings-card">
@@ -1017,14 +1049,39 @@ button, [role="button"]{touch-action:manipulation}
 </div>
 
 <script>
+/* ================= players: one save per child ================= */
+/* Player 1 keeps the original storage keys, so existing saves need no migration.
+   Other players get the same keys under their own prefix. Switching reloads the page. */
+const PLKEY='acorn-trail-players', PLAYER_MAX=6;
+const PLAYER_COLORS=['#B5562D','#5E8C3A','#7A5BA6','#2F7F8F','#B8434F','#9A7414'];
+function cleanPlayerName(n){ return typeof n==='string'?n.replace(/\s+/g,' ').trim().slice(0,14):''; }
+function loadPlayers(){
+  let raw=null; try{ raw=JSON.parse(localStorage.getItem(PLKEY)); }catch(e){ raw=null; }
+  const seen=new Set(), list=[];
+  if(raw&&raw.v===1&&Array.isArray(raw.list)) for(const p of raw.list){
+    const name=cleanPlayerName(p&&p.name);
+    if(p&&typeof p.id==='string'&&/^p[0-9a-z]{1,12}$/.test(p.id)&&name&&!seen.has(p.id)){ seen.add(p.id); list.push({id:p.id,name}); }
+  }
+  const first=list.find(p=>p.id==='p1')||{id:'p1',name:'Player 1'};
+  const rest=list.filter(p=>p.id!=='p1').slice(0,PLAYER_MAX-1);
+  const all=[first,...rest];
+  return {v:1,active:all.some(p=>p.id===raw?.active)?raw.active:'p1',list:all};
+}
+let PLAYERS=loadPlayers();
+function playerKey(k,id=PLAYERS.active){ return id==='p1'||k===PLKEY||!k.startsWith('acorn-trail-')?k:'acorn-trail@'+id+'-'+k.slice(12); }
+function savePlayers(){ try{ localStorage.setItem(PLKEY,JSON.stringify(PLAYERS)); return true; }catch(e){ storageWarning(); return false; } }
+function activePlayer(){ return PLAYERS.list.find(p=>p.id===PLAYERS.active)||PLAYERS.list[0]; }
+function playerColor(id){ const i=PLAYERS.list.findIndex(p=>p.id===id); return PLAYER_COLORS[(i<0?0:i)%PLAYER_COLORS.length]; }
+function multiPlayer(){ return PLAYERS.list.length>1; }
+
 /* ================= persistent storage (graceful) ================= */
 const store = (()=>{
   let ok=false; try{ const k='__at_test'; localStorage.setItem(k,'1'); localStorage.removeItem(k); ok=true; }catch(e){ ok=false; }
   return {
     ok,
-    get(k){ try{ return JSON.parse(localStorage.getItem(k)); }catch(e){ return null; } },
-    set(k,v){ try{ localStorage.setItem(k, JSON.stringify(v)); return true; }catch(e){ storageWarning(); return false; } },
-    del(k){ try{ localStorage.removeItem(k); return true; }catch(e){ storageWarning(); return false; } }
+    get(k){ try{ return JSON.parse(localStorage.getItem(playerKey(k))); }catch(e){ return null; } },
+    set(k,v){ try{ localStorage.setItem(playerKey(k), JSON.stringify(v)); return true; }catch(e){ storageWarning(); return false; } },
+    del(k,id){ try{ localStorage.removeItem(playerKey(k,id)); return true; }catch(e){ storageWarning(); return false; } }
   };
 })();
 let storageWarned=false;
@@ -2118,7 +2175,7 @@ function renderStart(){
   const el=document.getElementById('start-actions');
   if(saved){
     el.innerHTML=`<div class="continue-card">
-        <div class="ct">Welcome back! You're on ${THEMES[saved.themeIndex].name}.</div>
+        <div class="ct">Welcome back${multiPlayer()?', '+esc(activePlayer().name):''}! You're on ${THEMES[saved.themeIndex].name}.</div>
         <div class="row-btns">
           <button class="btn small" onclick="continueTrail()">Continue trail</button>
           <button class="btn outline small" onclick="freshStart()">Start over</button>
@@ -2130,6 +2187,7 @@ function renderStart(){
       <div style="margin-top:28px;"><button class="btn small outline" onclick="openCharacters()">${ic('paw')} Make your team</button></div>`;
   }
   updateBasketDot();
+  renderPlayerSwitch();
 }
 function continueTrail(){ const s=loadProgress(); if(!s){ freshStart(); return; }
   cancelReward(); finished=false; acorns=s.acorns; themeIndex=s.themeIndex; stopIndex=s.stopIndex; streak=Number.isSafeInteger(s.streak)&&s.streak>=0?s.streak:0; pendingCompletion=!!s.pendingCompletion;
@@ -2565,6 +2623,7 @@ function tryGate(v,btn){
 function closeGate(restore=true){ document.getElementById('gate-modal').classList.remove('show'); if(restore)settingsTrigger?.focus?.(); }
 function closeSettings(){ gateUnlocked=false; document.getElementById('settings-modal').classList.remove('show'); settingsTrigger?.focus?.(); }
 function renderSettings(){
+  renderPlayers();
   renderLearning();
   renderAdaptive();
   const hasPractice=learning.math.completed+learning.read.completed>0;
@@ -2604,6 +2663,66 @@ function toggleSetting(key){
     paintSound(); }
   if(key==='motion'){ setScene(currentScene); }
 }
+/* ================= players UI ================= */
+const PLAYER_DATA_KEYS=()=>[SKEY,PKEY,AKEY,RKEY,VKEY,LKEY,STKEY,'acorn-trail-team-draft'];
+function playerDot(p){ return `<span class="pdot" style="background:${playerColor(p.id)}" aria-hidden="true">${esc(p.name.charAt(0).toUpperCase())}</span>`; }
+function renderPlayerSwitch(){
+  const el=document.getElementById('player-switch'); if(!el) return;
+  el.hidden=!multiPlayer();
+  if(!multiPlayer()){ el.innerHTML=''; return; }
+  el.innerHTML=`<span class="ps-label">Who's playing?</span>`+PLAYERS.list.map(p=>
+    `<button type="button" class="player-chip" aria-pressed="${p.id===PLAYERS.active}" onclick="switchPlayer('${p.id}')">${playerDot(p)}<span>${esc(p.name)}</span></button>`).join('');
+}
+function renderPlayers(){
+  const list=document.getElementById('players-list'); if(!list) return;
+  list.innerHTML=PLAYERS.list.map((p,i)=>`<div class="player-row">${playerDot(p)}
+    <input value="${esc(p.name)}" maxlength="14" aria-label="Name for player ${i+1}" onchange="renamePlayer('${p.id}',this)">
+    ${p.id===PLAYERS.active?'<span class="now">Playing</span>':`<button type="button" class="btn outline small" onclick="switchPlayer('${p.id}')" aria-label="Switch to ${esc(p.name)}">Switch</button>`}
+    ${p.id==='p1'?'':`<button type="button" class="player-remove" onclick="removePlayer('${p.id}')" aria-label="Remove ${esc(p.name)}">×</button>`}</div>`).join('');
+  document.getElementById('player-add').hidden=PLAYERS.list.length>=PLAYER_MAX;
+  const hint=document.querySelector('#settings-modal .hintline');
+  if(hint) hint.textContent=multiPlayer()?`Tune learning and play for ${activePlayer().name}.`:'Tune learning and play for your child.';
+}
+function playersMsg(t){ const el=document.getElementById('players-msg'); if(el) el.textContent=t; }
+function addPlayer(name){
+  name=cleanPlayerName(name);
+  if(!name) return {ok:false,msg:'Type a name first.'};
+  if(PLAYERS.list.length>=PLAYER_MAX) return {ok:false,msg:`Up to ${PLAYER_MAX} players can share this device.`};
+  if(PLAYERS.list.some(p=>p.name.toLowerCase()===name.toLowerCase())) return {ok:false,msg:`${name} is already a player.`};
+  let id; do{ id='p'+Date.now().toString(36).slice(-6)+Math.floor(Math.random()*36).toString(36); }while(id==='p1'||PLAYERS.list.some(p=>p.id===id));
+  PLAYERS.list.push({id,name}); savePlayers();
+  return {ok:true,id,msg:`${name} was added. Tap Switch to play as ${name}.`};
+}
+function addPlayerFromInput(){
+  const input=document.getElementById('player-name-input');
+  const r=addPlayer(input.value); playersMsg(r.msg);
+  if(r.ok){ input.value=''; renderPlayers(); renderPlayerSwitch(); }
+}
+function renamePlayer(id,input){
+  const p=PLAYERS.list.find(x=>x.id===id); if(!p) return;
+  const name=cleanPlayerName(input.value);
+  if(!name||PLAYERS.list.some(x=>x.id!==id&&x.name.toLowerCase()===name.toLowerCase())){ input.value=p.name; playersMsg(name?`${name} is already a player.`:'A player needs a name.'); return; }
+  p.name=name; savePlayers(); playersMsg(''); renderPlayers(); renderPlayerSwitch(); renderStart();
+}
+function removePlayer(id){
+  const p=PLAYERS.list.find(x=>x.id===id); if(!p||id==='p1') return false;
+  if(!confirm(`Remove ${p.name}? This deletes ${p.name}'s trail, stickers, team and practice record on this device.`)) return false;
+  for(const k of PLAYER_DATA_KEYS()) store.del(k,id);
+  PLAYERS.list=PLAYERS.list.filter(x=>x.id!==id);
+  const wasActive=PLAYERS.active===id;
+  if(wasActive) PLAYERS.active='p1';
+  savePlayers();
+  if(wasActive){ reloadForPlayer(); return true; }
+  playersMsg(`${p.name} was removed.`); renderPlayers(); renderPlayerSwitch();
+  return true;
+}
+function switchPlayer(id){
+  if(id===PLAYERS.active||!PLAYERS.list.some(p=>p.id===id)) return false;
+  cancelReward(); PLAYERS.active=id;
+  if(!savePlayers()) return false;
+  reloadForPlayer(); return true;
+}
+function reloadForPlayer(){ try{ if(window.speechSynthesis) speechSynthesis.cancel(); }catch(e){} if(typeof location!=='undefined'&&location.reload) location.reload(); }
 function confirmReset(){
   if(confirm('Clear all saved progress? This removes your current trail, stickers, practice totals, and adaptive adjustments. Your team and settings will stay.')){
     store.del(LKEY); learning=loadLearning();
